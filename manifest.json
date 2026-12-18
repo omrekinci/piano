@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Piano",
+  "version": "1.0",
+  "description": "a",
+  "action": {
+    "default_title": "Piano"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
