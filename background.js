@@ -1,6 +1,6 @@
 chrome.action.onClicked.addListener(async () => {
-  const width = 460;
-  const height = 320;
+  const width = 390;
+  const height = 260;
 
   await chrome.windows.create({
     url: "window.html",
