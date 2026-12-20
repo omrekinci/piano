@@ -5,6 +5,9 @@ const expandBox = document.getElementById("expand-box");
 const playGridBtn = document.getElementById("play-grid-btn");
 const stopGridBtn = document.getElementById("stop-grid-btn");
 
+const saveGridBtn = document.getElementById("save-grid-btn");
+const loadGridBtn = document.getElementById("load-grid-btn")
+
 const gridBpmSlider = document.getElementById("grid-bpm-slider");
 const gridBpmValueEl = document.getElementById("grid-bpm-value");
 const gridSpeedSlider = document.getElementById("grid-speed-slider");
@@ -47,6 +50,7 @@ const GRID_CELL_SIZE = 45;
 const COL_STEP = 44;
 const EXTRA_COLS_BUFFER = 20;
 const STEP_DURATION_MS = 260;
+const GRID_STORAGE_KEY = "pianoGridSaveV1"
 
 const NUMBER_KEY_TO_INDEX = {
   "1": 0,
@@ -119,6 +123,135 @@ function syncColumnNotesToDom(colIndex) {
     const cellIdx = Number(cell.dataset.cellIndex);
     cell.textContent = noteMap.get(cellIdx) || "";
   }
+}
+
+function syncAllColumnsToDom() {
+  const cols = new Set([...colCellNotes.keys(), ...Array.from({ length: renderedCols }, (_, i) => i)]);
+  for (const colIndex of cols) {
+    syncColumnNotesToDom(colIndex);
+  }  
+}
+
+function saveGrid() {
+  const serializedCols = [];
+  let maxRowIndex = -1;
+
+  for (const [colIdx, noteMap] of colCellNotes.entries()) {
+    if (noteMap.size === 0) continue;
+    const entries = [];
+    for (const [cellIdx, label] of noteMap.entries()) {
+      if (typeof label === "string" && label.length > 0) {
+        entries.push([Number(cellIdx), label]);
+        if (Number(cellIdx) > maxRowIndex) {
+          maxRowIndex = Number(cellIdx);
+        }
+      }
+    }
+    if (entries.length > 0) {
+      serializedCols.push([Number(colIdx), entries]);
+    }
+  }
+
+  const payload = {
+    version: 1,
+    bpm: currentBpm,
+    speed: currentSpeed,
+    volume: currentVolume,
+    maxRowIndex,
+    cols: serializedCols,
+  };
+
+  try {
+    localStorage.setItem(GRID_STORAGE_KEY,JSON.stringify(payload));
+    statusEl.textContent = `Saved ${serializedCols.length} column(s) to storage.`;
+  } catch (err) {
+      statusEl.textContent = "Failed to Save Grid"
+  }
+}
+
+function loadGrid() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(GRID_STORAGE_KEY);
+  } catch (err) {
+    statusEl.textContent = "Failed to Load Grid";
+    return;
+  }
+
+  if (!raw) {
+    statusEl.textContent = "No Saved Grid Found";
+    return;
+  }
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    statusEl.textContent = "Data is Corrupted";
+    return;
+  }
+
+  stopSequence();
+  colCellNotes.clear();
+  selectedCols.clear();
+
+  let maxColIndex = -1;
+  let maxRowIndex = typeof parsed.maxRowIndex === "number" ? parsed.maxRowIndex: -1;
+
+  if (Array.isArray(parsed.cols)) {
+    for (const item of parsed.cols) {
+      if (!Array.isArray(item) || item.length < 2) continue;
+      const colIdx = Number(item[0]);
+      const entries = item[1];
+      if (!Number.isInteger(colIdx) || colIdx < 0 || !Array.isArray(entries)) continue;
+      
+      const noteMap = new Map();
+      for (const entry of entries) {
+        if(!Array.isArray(entry) || entry.length < 2) continue;
+        const cellIdx = Number(entry[0]);
+        const label = entry[1];
+        if (Number.isInteger(cellIdx) && cellIdx >= 0 && typeof label === "string" && label.length > 0) {
+          noteMap.set(cellIdx, label);
+          if (cellIdx > maxRowIndex) {
+            maxRowIndex = cellIdx;
+          }
+        }
+      }
+
+      if (noteMap.size > 0) {
+        colCellNotes.set(colIdx, noteMap);
+        if (colIdx > maxColIndex) {
+          maxColIndex = colIdx;
+        }
+      }
+    }
+  }
+
+  if (typeof parsed.bpm === "number" && !Number.isNaN(parsed.bpm)) {
+    currentBpm = Math.min(240, Math.max(60, parsed.bpm));
+    gridBpmSlider.value = String(currentBpm);
+    gridBpmValueEl.textContent = String(currentBpm);
+  }
+
+  if (typeof parsed.speed === "number" && !Number.isNaN(parsed.speed)) {
+    currentSpeed = Math.min(2, Math.max(0.5, parsed.speed));
+    gridSpeedSlider.value = String(currentSpeed);
+    gridSpeedValueEl.textContent = `${currentSpeed.toFixed(2)}x`;
+  }
+
+  if (typeof parsed.volume === "number" && !Number.isNaN(parsed.volume)) {
+    applyVolume(parsed.volume);
+  }
+
+  if (expandBox.style.display !== "none" && (maxColIndex >= 0 || maxRowIndex >= 0)) {
+    const neededCols = Math.max(renderedCols, maxColIndex + 1 + EXTRA_COLS_BUFFER);
+    const neededRows = Math.max(renderedRows, maxRowIndex + 1);
+    ensureGridCells(neededCols, neededRows);
+  }
+
+  syncAllColumnsToDom();
+  syncSelectedColumns();
+  statusEl.textContent = `Loaded ${colCellNotes.size} columns`;
 }
 
 function toggleNoteInSelectedColumns(label) {
@@ -266,7 +399,7 @@ function playSequenceStep() {
 
 function rescheduleSequenceTimer() {
   if (seqTimerId === null) return;
-  window.clearInterval(SeqTimerId)
+  window.clearInterval(SeqTimerId);
   seqTimerId = window.setInterval(PlaySequenceStep, getStepDurationMs());
 }
 
@@ -439,6 +572,14 @@ stopGridBtn.addEventListener("click", () => {
   stopSequence();
 });
 
+saveGridBtn.addEventListener("click", () => {
+  saveGrid();
+});
+
+loadGridBtn.addEventListener("click", () => {
+  loadGrid();
+});
+
 gridBpmSlider.addEventListener("input", () => {
   currentBpm = Number(gridBpmSlider.value);
   gridBpmValueEl.textContent = String(currentBpm);
@@ -456,8 +597,7 @@ gridVolumeSlider.addEventListener("input", () => {
 });
 
 volumeSlider.addEventListener("input", () => {
-  currentVolume = Number(volumeSlider.value);
-  applyVolume(volumeSlider.value);
+  applyVolume = (volumeSlider.value);
 });
 
 freqSlider.addEventListener("input", () => {
