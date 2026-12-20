@@ -1,12 +1,13 @@
 /* statuse mesaj gönderme */
 const statusEl = document.getElementById("status");
 const buttonsContainer = document.querySelector(".buttons");
+const expandBox = document.getElementById("expand-box");
 
 /*volume ve base freq*/
 const volumeSlider = document.getElementById("volume-slider");
 const volumeValueEl = document.getElementById("volume-value");
 const freqSlider = document.getElementById("freq-slider");
-const freqValueEl= document.getElementById("freq-value");
+const freqValueEl = document.getElementById("freq-value");
 
 let currentVolume = Number(volumeSlider.value);
 let baseFreq = Number(freqSlider.value);
@@ -29,6 +30,8 @@ const MIN_KEYS = 7;
 const MIN_CONTAINER_WIDTH = MIN_KEYS * WHITE_WIDTH;
 const MIN_BODY_WIDTH = MIN_CONTAINER_WIDTH + 32;
 const BASE_FREQ = 261.63;
+const EXPAND_HEIGHT_THRESHOLD = 320;
+const GRID_CELL_SIZE = 45;
 
 const NUMBER_KEY_TO_INDEX = {
   "1": 0,
@@ -46,6 +49,7 @@ const NUMBER_KEY_TO_INDEX = {
 let audioCtx;
 let currentWhiteCount = 0;
 let lastWidth = window.innerWidth;
+let lastHeight = window.innerHeight;
 let orderedKeyButtons = [];
 const activeNotes = new Map();
 const keyboardKeyToId = new Map();
@@ -153,17 +157,44 @@ function updateByWidth() {
   buildKeys(count);
 }
 
+function updateExpandBox() {
+  const shouldOpen = window.innerHeight > EXPAND_HEIGHT_THRESHOLD;
+  if (!shouldOpen) {
+    expandBox.style.display = "none";
+    expandBox.innerHTML = "";
+    return;
+  }
+  const boxWidth = Math.max(MIN_CONTAINER_WIDTH, window.innerWidth - 32);
+  const boxHeight = Math.max(40, window.innerHeight - EXPAND_HEIGHT_THRESHOLD);
+  expandBox.style.display = "grid";
+  expandBox.style.width = `${boxWidth}px`;
+  expandBox.style.height = `${boxHeight}px`;
+
+  const cols = Math.max(1, Math.floor((boxWidth - 16) / GRID_CELL_SIZE));
+  const rows = Math.max(1, Math.floor((boxHeight - 16) / GRID_CELL_SIZE));
+  const totalCells = cols * rows;
+
+  if (expandBox.childElementCount !== totalCells) {
+    expandBox.innerHTML = "";
+    for (let i = 0; i < totalCells; i++) {
+      const cell = document.createElement("div");
+      cell.className = "expand-grid-cell";
+      expandBox.appendChild(cell);
+    }
+  }
+}
+
 volumeSlider.addEventListener("input", () => {
   currentVolume = Number(volumeSlider.value);
   volumeValueEl.textContent = currentVolume.toFixed(2);
 
   if (!audioCtx) return;
-  for (const { gain} of activeNotes.values()) {
+  for (const { gain } of activeNotes.values()) {
     gain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
   }
 });
 
-freqSlider.addEventListener("input",() => {
+freqSlider.addEventListener("input", () => {
   baseFreq = Number(freqSlider.value);
   freqValueEl.textContent = baseFreq.toFixed(2);
   buildKeys(currentWhiteCount);
@@ -192,9 +223,14 @@ window.addEventListener("keyup", (e) => {
 });
 
 window.addEventListener("resize", () => {
-  if (window.innerWidth === lastWidth) return;
-  lastWidth = window.innerWidth;
-  updateByWidth();
+  if (window.innerWidth !== lastWidth) {
+    lastWidth = window.innerWidth;
+    updateByWidth();
+  }
+  if (window.innerHeight !== lastHeight) {
+    lastHeight = window.innerHeight;
+  }
+  updateExpandBox();
 });
 
 window.addEventListener("blur", () => {
@@ -205,3 +241,4 @@ window.addEventListener("blur", () => {
 });
 
 updateByWidth();
+updateExpandBox();
