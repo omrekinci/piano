@@ -1,9 +1,9 @@
 .piano-row {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: flex-start;
-    gap: 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 10px;
 }
 
 .controls {
@@ -30,36 +30,60 @@
   cursor: pointer;
 }
 
+.grid-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.grid-controls button {
+  font-size: 13px;
+  color: #1c1c1e;
+  background: #f5f5f7;
+  border: 1px solid #2c2c2e;
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+
+.grid-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 
 .expand-box {
-    display: none;
-    grid-auto-flow: column;
-    grid-auto-columns: 40px;
-    grid-auto-rows: 40px;
-    gap: 4px;
-    padding: 8px;
-    margin-top: 12px;
-    border: 1px solid #2f2f32;
-    border-radius: 8px;
-    background: #f5f5f7;
-    overflow-x: auto;
-    overflow-y: hidden;
+  display: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 40px;
+  grid-auto-rows: 40px;
+  gap: 4px;
+  padding: 8px;
+  margin-top: 8px;
+  border: 1px solid #2c2c2e;
+  border-radius: 8px;
+  background: #f5f5f7;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .expand-grid-cell {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 11px;
-    font-weight: 600;
-    color: #1c1c1e;
-    border: 1px solid #c7c7cc;
-    border-radius: 3px;
-    background: #ffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #1c1c1e;
+  border: 1px solid #c7c7cc;
+  border-radius: 3px;
+  background: #ffffff;
 }
 
 .expand-grid-cell.selected-col {
-    outline: 2px solid #007aff;
-    outline-offset: -2px;
-    background: #e8f2ff;
+  outline: 2px solid #007aff;
+  outline-offset: -2px;
+  background: #e8f2ff;
+}
+
+.expand-grid-cell.playing-col {
+  background: #fff3cd;
+  border-color: #ff9500;
 }

@@ -2,6 +2,8 @@
 const statusEl = document.getElementById("status");
 const buttonsContainer = document.querySelector(".buttons");
 const expandBox = document.getElementById("expand-box");
+const playGridBtn = document.getElementById("play-grid-btn");
+const stopGridBtn = document.getElementById("stop-grid-btn");
 
 /* volume ve base freq */
 const volumeSlider = document.getElementById("volume-slider");
@@ -32,8 +34,9 @@ const MIN_BODY_WIDTH = MIN_CONTAINER_WIDTH + 32;
 const BASE_FREQ = 261.63;
 const EXPAND_HEIGHT_THRESHOLD = 320;
 const GRID_CELL_SIZE = 45;
-const COL_STEP = 44;
+const COL_STEP = 44; // 40px cell + 4px gap
 const EXTRA_COLS_BUFFER = 20;
+const STEP_DURATION_MS = 260;
 
 const NUMBER_KEY_TO_INDEX = {
   "1": 0,
@@ -55,10 +58,14 @@ let lastHeight = window.innerHeight;
 let renderedCols = 0;
 let renderedRows = 0;
 let orderedKeyButtons = [];
+let seqTimerId = null;
+let seqCurrentCol = 0;
+let seqPlayingVoices = [];
 const activeNotes = new Map();
 const keyboardKeyToId = new Map();
 const selectedCols = new Set();
 const colCellNotes = new Map();
+const noteLabelToFreq = new Map();
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -135,7 +142,9 @@ function startNote(id, label, freq, btn) {
   gain.connect(audioCtx.destination);
   osc.start();
 
-  btn.classList.add("active");
+  if (btn) {
+    btn.classList.add("active");
+  }
   activeNotes.set(id, { osc, gain, btn });
   statusEl.textContent = `Pressed ${label}`;
   toggleNoteInSelectedColumns(label);
@@ -146,10 +155,110 @@ function stopNote(id) {
   const active = activeNotes.get(id);
   if (!active) return;
   activeNotes.delete(id);
-  active.btn.classList.remove("active");
+  if (active.btn) {
+    active.btn.classList.remove("active");
+  }
   active.osc.stop();
   active.osc.disconnect();
   active.gain.disconnect();
+}
+
+function getLastNoteColumnIndex() {
+  let maxCol = -1;
+  for (const [colIdx, noteMap] of colCellNotes.entries()) {
+    if (noteMap.size > 0 && colIdx > maxCol) {
+      maxCol = colIdx;
+    }
+  }
+  return maxCol;
+}
+
+function clearPlayingColumnHighlight() {
+  const cells = expandBox.querySelectorAll(".expand-grid-cell.playing-col");
+  for (const cell of cells) {
+    cell.classList.remove("playing-col");
+  }
+}
+
+function highlightPlayingColumn(colIndex) {
+  clearPlayingColumnHighlight();
+  const cells = expandBox.querySelectorAll(`.expand-grid-cell[data-col="${colIndex}"]`);
+  for (const cell of cells) {
+    cell.classList.add("playing-col");
+  }
+}
+
+function stopSequenceVoices() {
+  for (const voiceId of seqPlayingVoices) {
+    stopNote(voiceId);
+  }
+  seqPlayingVoices = [];
+}
+
+function playSequenceStep() {
+  stopSequenceVoices();
+  const lastCol = getLastNoteColumnIndex();
+  if (lastCol < 0) {
+    stopSequence();
+    return;
+  }
+
+  if (seqCurrentCol > lastCol) {
+    seqCurrentCol = 0;
+  }
+
+  if (seqCurrentCol >= renderedCols) {
+    ensureGridCells(seqCurrentCol + EXTRA_COLS_BUFFER, renderedRows || 1);
+  }
+
+  highlightPlayingColumn(seqCurrentCol);
+
+  const noteMap = colCellNotes.get(seqCurrentCol);
+  if (noteMap && noteMap.size > 0) {
+    ensureAudio();
+    let idx = 0;
+    for (const label of noteMap.values()) {
+      const freq = noteLabelToFreq.get(label) || baseFreq;
+      const voiceId = `seq-${seqCurrentCol}-${idx++}-${Date.now()}`;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      activeNotes.set(voiceId, { osc, gain, btn: null });
+      seqPlayingVoices.push(voiceId);
+    }
+  }
+
+  seqCurrentCol += 1;
+}
+
+function startSequence() {
+  if (seqTimerId !== null) return;
+  const lastCol = getLastNoteColumnIndex();
+  if (lastCol < 0) {
+    statusEl.textContent = "Add notes to grid columns first.";
+    return;
+  }
+
+  seqCurrentCol = 0;
+  playGridBtn.disabled = true;
+  stopGridBtn.disabled = false;
+  playSequenceStep();
+  seqTimerId = window.setInterval(playSequenceStep, STEP_DURATION_MS);
+}
+
+function stopSequence() {
+  if (seqTimerId !== null) {
+    window.clearInterval(seqTimerId);
+    seqTimerId = null;
+  }
+  stopSequenceVoices();
+  clearPlayingColumnHighlight();
+  playGridBtn.disabled = false;
+  stopGridBtn.disabled = true;
 }
 
 function attachKeyEvents(btn, id, label, freq) {
@@ -169,6 +278,7 @@ function buildKeys(whiteCount) {
   }
   keyboardKeyToId.clear();
   orderedKeyButtons = [];
+  noteLabelToFreq.clear();
 
   buttonsContainer.innerHTML = "";
   buttonsContainer.style.minWidth = `${MIN_CONTAINER_WIDTH}px`;
@@ -180,6 +290,7 @@ function buildKeys(whiteCount) {
     const freq = baseFreq * Math.pow(2, octave + key.semitone / 12);
     const label = `${key.name}${4 + octave}`;
     const id = `${label}-${i}`;
+    noteLabelToFreq.set(label, freq);
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -194,6 +305,7 @@ function buildKeys(whiteCount) {
       const blackFreq = baseFreq * Math.pow(2, octave + key.blackAfter.semitone / 12);
       const blackLabel = `${key.blackAfter.name}${4 + octave}`;
       const blackId = `${blackLabel}-${i}`;
+      noteLabelToFreq.set(blackLabel, blackFreq);
 
       const blackBtn = document.createElement("button");
       blackBtn.type = "button";
@@ -283,6 +395,14 @@ function updateExpandBox() {
 
   ensureGridCells(colsNeeded, rows);
 }
+
+playGridBtn.addEventListener("click", () => {
+  startSequence();
+});
+
+stopGridBtn.addEventListener("click", () => {
+  stopSequence();
+});
 
 volumeSlider.addEventListener("input", () => {
   currentVolume = Number(volumeSlider.value);
