@@ -1,7 +1,7 @@
 /* extensiona tıklanırsa extensionı aç */
 chrome.action.onClicked.addListener(async () => {
   // boyutlar
-  const width = 480;
+  const width = 450;
   const height = 300;
 
   /* window.html i popup olarak aç*/

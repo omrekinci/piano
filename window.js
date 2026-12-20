@@ -2,6 +2,15 @@
 const statusEl = document.getElementById("status");
 const buttonsContainer = document.querySelector(".buttons");
 
+/*volume ve base freq*/
+const volumeSlider = document.getElementById("volume-slider");
+const volumeValueEl = document.getElementById("volume-value");
+const freqSlider = document.getElementById("freq-slider");
+const freqValueEl= document.getElementById("freq-value");
+
+let currentVolume = Number(volumeSlider.value);
+let baseFreq = Number(freqSlider.value);
+
 /* beyaz ve siyah tuşların isimleri ve notaları */
 const whiteKeys = [
   { name: "C", semitone: 0, blackAfter: { name: "C#", semitone: 1 } },
@@ -57,7 +66,7 @@ function startNote(id, label, freq, btn) {
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+  gain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
 
   osc.connect(gain);
   gain.connect(audioCtx.destination);
@@ -104,7 +113,7 @@ function buildKeys(whiteCount) {
   for (let i = 0; i < whiteCount; i++) {
     const key = whiteKeys[i % whiteKeys.length];
     const octave = Math.floor(i / whiteKeys.length);
-    const freq = BASE_FREQ * Math.pow(2, octave + key.semitone / 12);
+    const freq = baseFreq * Math.pow(2, octave + key.semitone / 12);
     const label = `${key.name}${4 + octave}`;
     const id = `${label}-${i}`;
 
@@ -118,7 +127,7 @@ function buildKeys(whiteCount) {
     orderedKeyButtons.push(btn);
 
     if (key.blackAfter && i < whiteCount - 1) {
-      const blackFreq = BASE_FREQ * Math.pow(2, octave + key.blackAfter.semitone / 12);
+      const blackFreq = baseFreq * Math.pow(2, octave + key.blackAfter.semitone / 12);
       const blackLabel = `${key.blackAfter.name}${4 + octave}`;
       const blackId = `${blackLabel}-${i}`;
 
@@ -143,6 +152,22 @@ function updateByWidth() {
   currentWhiteCount = count;
   buildKeys(count);
 }
+
+volumeSlider.addEventListener("input", () => {
+  currentVolume = Number(volumeSlider.value);
+  volumeValueEl.textContent = currentVolume.toFixed(2);
+
+  if (!audioCtx) return;
+  for (const { gain} of activeNotes.values()) {
+    gain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
+  }
+});
+
+freqSlider.addEventListener("input",() => {
+  baseFreq = Number(freqSlider.value);
+  freqValueEl.textContent = baseFreq.toFixed(2);
+  buildKeys(currentWhiteCount);
+});
 
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
