@@ -3,7 +3,7 @@ const statusEl = document.getElementById("status");
 const buttonsContainer = document.querySelector(".buttons");
 const expandBox = document.getElementById("expand-box");
 
-/*volume ve base freq*/
+/* volume ve base freq */
 const volumeSlider = document.getElementById("volume-slider");
 const volumeValueEl = document.getElementById("volume-value");
 const freqSlider = document.getElementById("freq-slider");
@@ -32,6 +32,8 @@ const MIN_BODY_WIDTH = MIN_CONTAINER_WIDTH + 32;
 const BASE_FREQ = 261.63;
 const EXPAND_HEIGHT_THRESHOLD = 320;
 const GRID_CELL_SIZE = 45;
+const COL_STEP = 44; // 40px cell + 4px gap
+const EXTRA_COLS_BUFFER = 20;
 
 const NUMBER_KEY_TO_INDEX = {
   "1": 0,
@@ -50,9 +52,12 @@ let audioCtx;
 let currentWhiteCount = 0;
 let lastWidth = window.innerWidth;
 let lastHeight = window.innerHeight;
+let renderedCols = 0;
+let renderedRows = 0;
 let orderedKeyButtons = [];
 const activeNotes = new Map();
 const keyboardKeyToId = new Map();
+const selectedCols = new Set();
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -157,31 +162,68 @@ function updateByWidth() {
   buildKeys(count);
 }
 
+function syncSelectedColumns() {
+  const cells = expandBox.querySelectorAll(".expand-grid-cell");
+  for (const cell of cells) {
+    const colIndex = Number(cell.dataset.col);
+    cell.classList.toggle("selected-col", selectedCols.has(colIndex));
+  }
+}
+
+function toggleColumnSelection(colIndex) {
+  if (selectedCols.has(colIndex)) {
+    selectedCols.delete(colIndex);
+  } else {
+    selectedCols.add(colIndex);
+  }
+  syncSelectedColumns();
+}
+
+function ensureGridCells(cols, rows) {
+  if (cols <= renderedCols && rows === renderedRows && expandBox.childElementCount > 0) {
+    return;
+  }
+
+  const targetCols = Math.max(cols, renderedCols);
+  renderedCols = targetCols;
+  renderedRows = rows;
+
+  expandBox.style.gridTemplateRows = `repeat(${rows}, 40px)`;
+  expandBox.innerHTML = "";
+
+  for (let c = 0; c < targetCols; c++) {
+    for (let r = 0; r < rows; r++) {
+      const cell = document.createElement("div");
+      cell.className = "expand-grid-cell";
+      cell.dataset.col = String(c);
+      cell.addEventListener("click", () => toggleColumnSelection(c));
+      expandBox.appendChild(cell);
+    }
+  }
+  syncSelectedColumns();
+}
+
 function updateExpandBox() {
   const shouldOpen = window.innerHeight > EXPAND_HEIGHT_THRESHOLD;
   if (!shouldOpen) {
     expandBox.style.display = "none";
     expandBox.innerHTML = "";
+    renderedCols = 0;
+    renderedRows = 0;
     return;
   }
+
   const boxWidth = Math.max(MIN_CONTAINER_WIDTH, window.innerWidth - 32);
   const boxHeight = Math.max(40, window.innerHeight - EXPAND_HEIGHT_THRESHOLD);
   expandBox.style.display = "grid";
   expandBox.style.width = `${boxWidth}px`;
   expandBox.style.height = `${boxHeight}px`;
 
-  const cols = Math.max(1, Math.floor((boxWidth - 16) / GRID_CELL_SIZE));
-  const rows = Math.max(1, Math.floor((boxHeight - 16) / GRID_CELL_SIZE));
-  const totalCells = cols * rows;
+  const rows = Math.max(1, Math.floor((boxHeight - 16) / COL_STEP));
+  const visibleAndScrolledCols = Math.ceil((boxWidth + expandBox.scrollLeft) / COL_STEP);
+  const colsNeeded = Math.max(1, visibleAndScrolledCols + EXTRA_COLS_BUFFER);
 
-  if (expandBox.childElementCount !== totalCells) {
-    expandBox.innerHTML = "";
-    for (let i = 0; i < totalCells; i++) {
-      const cell = document.createElement("div");
-      cell.className = "expand-grid-cell";
-      expandBox.appendChild(cell);
-    }
-  }
+  ensureGridCells(colsNeeded, rows);
 }
 
 volumeSlider.addEventListener("input", () => {
@@ -198,6 +240,10 @@ freqSlider.addEventListener("input", () => {
   baseFreq = Number(freqSlider.value);
   freqValueEl.textContent = baseFreq.toFixed(2);
   buildKeys(currentWhiteCount);
+});
+
+expandBox.addEventListener("scroll", () => {
+  updateExpandBox();
 });
 
 window.addEventListener("keydown", (e) => {
