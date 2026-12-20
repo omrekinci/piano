@@ -32,7 +32,7 @@ const MIN_BODY_WIDTH = MIN_CONTAINER_WIDTH + 32;
 const BASE_FREQ = 261.63;
 const EXPAND_HEIGHT_THRESHOLD = 320;
 const GRID_CELL_SIZE = 45;
-const COL_STEP = 44; // 40px cell + 4px gap
+const COL_STEP = 44;
 const EXTRA_COLS_BUFFER = 20;
 
 const NUMBER_KEY_TO_INDEX = {
@@ -58,6 +58,7 @@ let orderedKeyButtons = [];
 const activeNotes = new Map();
 const keyboardKeyToId = new Map();
 const selectedCols = new Set();
+const colCellNotes = new Map();
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -65,6 +66,59 @@ function ensureAudio() {
   }
   if (audioCtx.state === "suspended") {
     audioCtx.resume();
+  }
+}
+
+function getColumnNoteMap(colIndex) {
+  if (!colCellNotes.has(colIndex)) {
+    colCellNotes.set(colIndex, new Map());
+  }
+  return colCellNotes.get(colIndex);
+}
+
+function syncColumnNotesToDom(colIndex) {
+  const noteMap = getColumnNoteMap(colIndex);
+  const cells = expandBox.querySelectorAll(`.expand-grid-cell[data-col="${colIndex}"]`);
+  for (const cell of cells) {
+    const cellIdx = Number(cell.dataset.cellIndex);
+    cell.textContent = noteMap.get(cellIdx) || "";
+  }
+}
+
+function toggleNoteInSelectedColumns(label) {
+  if (selectedCols.size === 0) return;
+
+  for (const colIndex of selectedCols) {
+    const noteMap = getColumnNoteMap(colIndex);
+    let existingCellIdx = null;
+
+    for (const [cellIdx, cellNote] of noteMap.entries()) {
+      if (cellNote === label) {
+        existingCellIdx = cellIdx;
+        break;
+      }
+    }
+
+    if (existingCellIdx !== null) {
+      noteMap.delete(existingCellIdx);
+    } else {
+      const cells = expandBox.querySelectorAll(`.expand-grid-cell[data-col="${colIndex}"]`);
+      let placed = false;
+      for (const cell of cells) {
+        const cellIdx = Number(cell.dataset.cellIndex);
+        if (!noteMap.has(cellIdx)) {
+          noteMap.set(cellIdx, label);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed && cells.length > 0) {
+        const firstIdx = Number(cells[0].dataset.cellIndex);
+        noteMap.set(firstIdx, label);
+      }
+    }
+
+    syncColumnNotesToDom(colIndex);
   }
 }
 
@@ -84,6 +138,7 @@ function startNote(id, label, freq, btn) {
   btn.classList.add("active");
   activeNotes.set(id, { osc, gain, btn });
   statusEl.textContent = `Pressed ${label}`;
+  toggleNoteInSelectedColumns(label);
 }
 
 /* notayı durdurma */
@@ -192,10 +247,13 @@ function ensureGridCells(cols, rows) {
   expandBox.innerHTML = "";
 
   for (let c = 0; c < targetCols; c++) {
+    const noteMap = getColumnNoteMap(c);
     for (let r = 0; r < rows; r++) {
       const cell = document.createElement("div");
       cell.className = "expand-grid-cell";
       cell.dataset.col = String(c);
+      cell.dataset.cellIndex = String(r);
+      cell.textContent = noteMap.get(r) || "";
       cell.addEventListener("click", () => toggleColumnSelection(c));
       expandBox.appendChild(cell);
     }
