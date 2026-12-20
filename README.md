@@ -13,4 +13,6 @@ how to play:
 *Open the Itch Page: https://blegghh.itch.io/piano
 *Play it by pressing the button
 
+If I fix it and make it an extension Ill put the link here
+
 :D
