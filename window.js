@@ -1,26 +1,45 @@
+/* statuse mesaj gönderme */
 const statusEl = document.getElementById("status");
 const buttonsContainer = document.querySelector(".buttons");
 
+/* beyaz ve siyah tuşların isimleri ve notaları */
 const whiteKeys = [
-  { name: "C", semitone: 0 },
-  { name: "D", semitone: 2 },
-  { name: "E", semitone: 4 },
-  { name: "F", semitone: 5 },
-  { name: "G", semitone: 7 },
-  { name: "A", semitone: 9 },
-  { name: "B", semitone: 11 },
+  { name: "C", semitone: 0, blackAfter: { name: "C#", semitone: 1 } },
+  { name: "D", semitone: 2, blackAfter: { name: "D#", semitone: 3 } },
+  { name: "E", semitone: 4, blackAfter: null },
+  { name: "F", semitone: 5, blackAfter: { name: "F#", semitone: 6 } },
+  { name: "G", semitone: 7, blackAfter: { name: "G#", semitone: 8 } },
+  { name: "A", semitone: 9, blackAfter: { name: "A#", semitone: 10 } },
+  { name: "B", semitone: 11, blackAfter: null },
 ];
 
+/* layout */
 const WHITE_WIDTH = 48;
+const BLACK_WIDTH = 30;
 const MIN_KEYS = 7;
 const MIN_CONTAINER_WIDTH = MIN_KEYS * WHITE_WIDTH;
 const MIN_BODY_WIDTH = MIN_CONTAINER_WIDTH + 32;
-const BASE_FREQ = 261.63; 
+const BASE_FREQ = 261.63;
+
+const NUMBER_KEY_TO_INDEX = {
+  "1": 0,
+  "2": 1,
+  "3": 2,
+  "4": 3,
+  "5": 4,
+  "6": 5,
+  "7": 6,
+  "8": 7,
+  "9": 8,
+  "0": 9,
+};
 
 let audioCtx;
 let currentWhiteCount = 0;
 let lastWidth = window.innerWidth;
+let orderedKeyButtons = [];
 const activeNotes = new Map();
+const keyboardKeyToId = new Map();
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -31,7 +50,7 @@ function ensureAudio() {
   }
 }
 
-function startNote(id, label, freq) {
+function startNote(id, label, freq, btn) {
   if (activeNotes.has(id)) return;
   ensureAudio();
 
@@ -44,23 +63,39 @@ function startNote(id, label, freq) {
   gain.connect(audioCtx.destination);
   osc.start();
 
-  activeNotes.set(id, { osc, gain });
+  btn.classList.add("active");
+  activeNotes.set(id, { osc, gain, btn });
   statusEl.textContent = `Pressed ${label}`;
 }
 
+/* notayı durdurma */
 function stopNote(id) {
   const active = activeNotes.get(id);
   if (!active) return;
   activeNotes.delete(id);
+  active.btn.classList.remove("active");
   active.osc.stop();
   active.osc.disconnect();
   active.gain.disconnect();
+}
+
+function attachKeyEvents(btn, id, label, freq) {
+  btn.dataset.noteId = id;
+  btn.dataset.label = label;
+  btn.dataset.freq = String(freq);
+
+  btn.addEventListener("pointerdown", () => startNote(id, label, freq, btn));
+  btn.addEventListener("pointerup", () => stopNote(id));
+  btn.addEventListener("pointerleave", () => stopNote(id));
+  btn.addEventListener("pointercancel", () => stopNote(id));
 }
 
 function buildKeys(whiteCount) {
   for (const id of [...activeNotes.keys()]) {
     stopNote(id);
   }
+  keyboardKeyToId.clear();
+  orderedKeyButtons = [];
 
   buttonsContainer.innerHTML = "";
   buttonsContainer.style.minWidth = `${MIN_CONTAINER_WIDTH}px`;
@@ -78,13 +113,25 @@ function buildKeys(whiteCount) {
     btn.textContent = label;
     btn.className = "white-key";
     btn.style.width = `${WHITE_WIDTH}px`;
-
-    btn.addEventListener("pointerdown", () => startNote(id, label, freq));
-    btn.addEventListener("pointerup", () => stopNote(id));
-    btn.addEventListener("pointerleave", () => stopNote(id));
-    btn.addEventListener("pointercancel", () => stopNote(id));
-
+    attachKeyEvents(btn, id, label, freq);
     buttonsContainer.appendChild(btn);
+    orderedKeyButtons.push(btn);
+
+    if (key.blackAfter && i < whiteCount - 1) {
+      const blackFreq = BASE_FREQ * Math.pow(2, octave + key.blackAfter.semitone / 12);
+      const blackLabel = `${key.blackAfter.name}${4 + octave}`;
+      const blackId = `${blackLabel}-${i}`;
+
+      const blackBtn = document.createElement("button");
+      blackBtn.type = "button";
+      blackBtn.textContent = blackLabel;
+      blackBtn.className = "black-key";
+      blackBtn.style.width = `${BLACK_WIDTH}px`;
+      blackBtn.style.left = `${(i + 1) * WHITE_WIDTH - BLACK_WIDTH / 2}px`;
+      attachKeyEvents(blackBtn, blackId, blackLabel, blackFreq);
+      buttonsContainer.appendChild(blackBtn);
+      orderedKeyButtons.push(blackBtn);
+    }
   }
 }
 
@@ -97,6 +144,28 @@ function updateByWidth() {
   buildKeys(count);
 }
 
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  const targetIndex = NUMBER_KEY_TO_INDEX[e.key];
+  if (targetIndex === undefined) return;
+
+  const btn = orderedKeyButtons[targetIndex];
+  if (!btn) return;
+
+  const id = btn.dataset.noteId;
+  const label = btn.dataset.label;
+  const freq = Number(btn.dataset.freq);
+  keyboardKeyToId.set(e.key, id);
+  startNote(id, label, freq, btn);
+});
+
+window.addEventListener("keyup", (e) => {
+  const id = keyboardKeyToId.get(e.key);
+  if (!id) return;
+  keyboardKeyToId.delete(e.key);
+  stopNote(id);
+});
+
 window.addEventListener("resize", () => {
   if (window.innerWidth === lastWidth) return;
   lastWidth = window.innerWidth;
@@ -104,6 +173,7 @@ window.addEventListener("resize", () => {
 });
 
 window.addEventListener("blur", () => {
+  keyboardKeyToId.clear();
   for (const id of [...activeNotes.keys()]) {
     stopNote(id);
   }
