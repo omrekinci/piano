@@ -100,6 +100,20 @@
   <div id="grid-controls" class="grid-controls">
     <button id="play-grid-btn" type="button">Play</button>
     <button id="stop-grid-btn" type="button" disabled>Stop</button>
+    <div class="grid-sliders"> 
+      <label class="grid-slider-item" for="grid-bpm-slider"> 
+        <span>BPM: <strong id="grid-bpm-value">120</strong></span> 
+        <input id="grid-bpm-slider" type="range" min="60" max="240" step="1" value="120" /> 
+      </label> 
+      <label class="grid-slider-item" for="grid-speed-slider"> 
+        <span>Speed: <strong id="grid-speed-value">1.00x</strong></span> 
+        <input id="grid-speed-slider" type="range" min="0.5" max="2" step="0.05" value="1" /> 
+      </label>
+      <label class="grid-slider-item" for="grid-volume-slider">
+        <span>Vol: <strong id="grid-volume-value">0.20</strong></span> 
+        <input id="grid-volume-slider" type="range" min="0" max="1" step="0.01" value="0.20" />
+      </label>
+    </div>
   </div>
   <div id="expand-box" class="expand-box"></div>
   <script src="window.js"></script>

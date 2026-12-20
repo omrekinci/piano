@@ -5,6 +5,13 @@ const expandBox = document.getElementById("expand-box");
 const playGridBtn = document.getElementById("play-grid-btn");
 const stopGridBtn = document.getElementById("stop-grid-btn");
 
+const gridBpmSlider = document.getElementById("grid-bpm-slider");
+const gridBpmValueEl = document.getElementById("grid-bpm-value");
+const gridSpeedSlider = document.getElementById("grid-speed-slider");
+const gridSpeedValueEl = document.getElementById("grid-speed-value");
+const gridVolumeSlider = document.getElementById("grid-volume-slider");
+const gridVolumeValueEl = document.getElementById("grid-volume-value");
+
 /* volume ve base freq */
 const volumeSlider = document.getElementById("volume-slider");
 const volumeValueEl = document.getElementById("volume-value");
@@ -13,6 +20,9 @@ const freqValueEl = document.getElementById("freq-value");
 
 let currentVolume = Number(volumeSlider.value);
 let baseFreq = Number(freqSlider.value);
+
+let currentBpm = Number(gridBpmSlider.value);
+let currentSpeed = Number(gridSpeedSlider.value);   
 
 /* beyaz ve siyah tuşların isimleri ve notaları */
 const whiteKeys = [
@@ -34,7 +44,7 @@ const MIN_BODY_WIDTH = MIN_CONTAINER_WIDTH + 32;
 const BASE_FREQ = 261.63;
 const EXPAND_HEIGHT_THRESHOLD = 320;
 const GRID_CELL_SIZE = 45;
-const COL_STEP = 44; // 40px cell + 4px gap
+const COL_STEP = 44;
 const EXTRA_COLS_BUFFER = 20;
 const STEP_DURATION_MS = 260;
 
@@ -66,6 +76,25 @@ const keyboardKeyToId = new Map();
 const selectedCols = new Set();
 const colCellNotes = new Map();
 const noteLabelToFreq = new Map();
+
+function getStepDurationMs() {
+  const msPerBeat = 60000 / Math.max(1, currentBpm);
+  return Math.max(20, msPerBeat / Math.max(0.1, currentSpeed));
+}
+
+function applyVolume(newVolume) {
+  currentVolume = Math.min(1, Math.max(0, Number(newVolume)));
+  const formatted = currentVolume.toFixed(2);
+  volumeSlider.value = formatted;
+  volumeValueEl.textContent = formatted;
+  gridVolumeSlider.value = formatted;
+  gridVolumeValueEl.textContent = formatted;
+
+  if (!audioCtx) return;
+  for (const { gain } of  activeNotes.values()) {
+    gain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
+  }
+}
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -235,6 +264,12 @@ function playSequenceStep() {
   seqCurrentCol += 1;
 }
 
+function rescheduleSequenceTimer() {
+  if (seqTimerId === null) return;
+  window.clearInterval(SeqTimerId)
+  seqTimerId = window.setInterval(PlaySequenceStep, getStepDurationMs());
+}
+
 function startSequence() {
   if (seqTimerId !== null) return;
   const lastCol = getLastNoteColumnIndex();
@@ -247,7 +282,7 @@ function startSequence() {
   playGridBtn.disabled = true;
   stopGridBtn.disabled = false;
   playSequenceStep();
-  seqTimerId = window.setInterval(playSequenceStep, STEP_DURATION_MS);
+  seqTimerId = window.setInterval(playSequenceStep, getStepDurationMs());
 }
 
 function stopSequence() {
@@ -404,14 +439,25 @@ stopGridBtn.addEventListener("click", () => {
   stopSequence();
 });
 
+gridBpmSlider.addEventListener("input", () => {
+  currentBpm = Number(gridBpmSlider.value);
+  gridBpmValueEl.textContent = String(currentBpm);
+  rescheduleSequenceTimer();
+});
+
+gridSpeedSlider.addEventListener("input", () => {
+  currentSpeed = Number(gridSpeedSlider.value);
+  gridSpeedValueEl.textContent = `${currentSpeed.toFixed(2)}x`;
+  rescheduleSequenceTimer();
+});
+
+gridVolumeSlider.addEventListener("input", () => {
+  applyVolume(gridVolumeSlider.value);
+});
+
 volumeSlider.addEventListener("input", () => {
   currentVolume = Number(volumeSlider.value);
-  volumeValueEl.textContent = currentVolume.toFixed(2);
-
-  if (!audioCtx) return;
-  for (const { gain } of activeNotes.values()) {
-    gain.gain.setValueAtTime(currentVolume, audioCtx.currentTime);
-  }
+  applyVolume(volumeSlider.value);
 });
 
 freqSlider.addEventListener("input", () => {
